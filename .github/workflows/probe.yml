@@ -1,0 +1,17 @@
+name: probe
+on: {push: {branches: ["probe-*"]}}
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 2}
+      - uses: astral-sh/setup-uv@v6
+      - run: |
+          uv venv -q .venv --python 3.12 && uv pip install -q --python .venv/bin/python --torch-backend cpu -e . pytest networkx pygame
+          echo "=== with"; .venv/bin/python -m pytest -q test/base/test_policy.py -k random 2>&1 | tail -3
+          echo "=== wider"; timeout 3000 .venv/bin/python -m pytest -q test/base test/continuous test/discrete test/offline 2>&1 | grep -E "^(FAILED|ERROR)|passed|failed" | cut -c1-200 | tail -15
+          git checkout -q HEAD~1 -- tianshou
+          echo "=== without"; .venv/bin/python -m pytest -q test/base/test_policy.py -k random 2>&1 | tail -12 | cut -c1-200
+          echo "=== end"
