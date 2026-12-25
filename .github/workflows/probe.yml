@@ -1,0 +1,17 @@
+name: probe
+on: {push: {branches: ["probe-*"]}}
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 3}
+      - uses: astral-sh/setup-uv@v6
+      - run: |
+          uv venv -q .venv --python 3.12 && uv pip install -q --python .venv/bin/python --torch-backend cpu -e . pytest networkx pygame mypy
+          T=".venv/bin/python -m pytest -q test/base/test_policy.py -k random_policy"
+          echo "=== with"; for i in 1 2 3; do $T 2>&1 | tail -1; done; .venv/bin/python tian-check2.py; .venv/bin/python -m pytest -q test/base 2>&1 | tail -1
+          sed -i 's/low + int(space.n), size/low + int(space.n) - 1, size/' tianshou/utils/net/common.py; git diff --stat | tail -1
+          echo "=== off by one"; $T 2>&1 | grep -E "^FAILED|passed|failed"
+          echo "=== end"
