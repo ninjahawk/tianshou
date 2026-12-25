@@ -1,0 +1,21 @@
+name: probe
+on: {push: {branches: ["probe-*"]}}
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 3}
+      - uses: astral-sh/setup-uv@v6
+      - run: |
+          uv venv -q .venv --python 3.12 && uv pip install -q --python .venv/bin/python --torch-backend cpu -e . pytest networkx pygame mypy
+          T=".venv/bin/python -m pytest -q test/base/test_policy.py -k random_policy"
+          echo "=== with"; $T 2>&1 | tail -3; .venv/bin/python tian-check.py
+          echo "=== mypy"; .venv/bin/mypy tianshou/utils/net/common.py tianshou/algorithm/algorithm_base.py test/base/test_policy.py 2>&1 | tail -12
+          echo "=== wider"; .venv/bin/python -m pytest -q test/base test/continuous test/discrete test/offline 2>&1 | grep -E "^(FAILED|ERROR)|passed|failed" | cut -c1-200 | tail -8
+          git checkout -q HEAD~1 -- tianshou
+          echo "=== first commit's code"; $T 2>&1 | grep -E "^FAILED|passed|failed"; .venv/bin/mypy tianshou/utils/net/common.py tianshou/algorithm/algorithm_base.py 2>&1 | tail -1
+          git checkout -q HEAD~2 -- tianshou
+          echo "=== master"; $T 2>&1 | grep -E "^FAILED|passed|failed"
+          echo "=== end"
